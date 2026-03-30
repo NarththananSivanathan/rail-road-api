@@ -1,0 +1,70 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider          = "mysql"
+  url               = env("DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+
+model User {
+  id        Int       @id @default(autoincrement())
+  email     String    @unique
+  pseudo    String
+  password  String
+  role      String    @default("user") // user | admin | employee
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  Booking   Booking[]
+}
+
+model TrainStation {
+  id         Int     @id @default(autoincrement())
+  name       String  @unique
+  open_hour  String
+  close_hour String
+  image      String?
+
+
+  departures Train[] @relation("StartStation")
+  arrivals   Train[] @relation("EndStation")
+}
+
+model Train {
+  id                Int      @id @default(autoincrement())
+  name              String
+  time_of_departure DateTime
+
+  startStationId Int
+  endStationId   Int
+  start_station  TrainStation @relation("StartStation", fields: [startStationId], references: [id], onDelete: Restrict)
+  end_station    TrainStation @relation("EndStation", fields: [endStationId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  Booking   Booking[]
+
+  @@index([time_of_departure])
+  @@index([startStationId])
+  @@index([endStationId])
+}
+
+model Booking {
+  id          Int       @id @default(autoincrement())
+  code        String    @unique // identifiant du billet (QR/code)
+  status      String    @default("valid") // valid | used | cancelled
+  createdAt   DateTime  @default(now())
+  validatedAt DateTime?
+
+
+  userId  Int
+  trainId Int
+  user    User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  train   Train @relation(fields: [trainId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([trainId])
+  @@index([code])
+}

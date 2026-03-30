@@ -1,0 +1,15 @@
+node_modules
+.env
+coverage
+
+/src/generated/prisma
+
+# OS
+.DS_Store
+
+# IDE
+.idea/
+
+# Uploads (fichiers uploadés en local)
+uploads/*
+!uploads/.gitkeep

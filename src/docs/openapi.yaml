@@ -1,0 +1,686 @@
+openapi: 3.0.3
+info:
+  title: RailRoad API
+  version: "1.0.0"
+  description: |
+    API REST pour RailRoad Ltd.
+    - Authentification par JWT (Bearer)
+    - Rôles: `admin`, `employee`, `user`
+    - Lecture publique pour les trains et stations
+    - Écriture protégée
+servers:
+  - url: http://localhost:3000
+tags:
+  - name: Auth
+  - name: Users
+  - name: Me
+  - name: Stations
+  - name: Trains
+  - name: Bookings
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Créer un compte
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+            examples:
+              ok:
+                value: { email: "client@example.com", pseudo: "client", password: "secret123" }
+      responses:
+        "201":
+          description: Utilisateur créé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "409": { $ref: '#/components/responses/Conflict' }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Se connecter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+            examples:
+              ok:
+                value: { email: "client@example.com", password: "secret123" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+
+  /me:
+    get:
+      tags: [Me]
+      summary: Obtenir mon profil (id & role)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Profil minimal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer, example: 6 }
+                  role: { type: string, example: user }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [Me]
+      summary: Mettre à jour mon compte (pseudo, mot de passe)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MeUpdate' }
+      responses:
+        "200":
+          description: Mis à jour
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [Me]
+      summary: Supprimer mon compte
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { description: Supprimé }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+
+  /users:
+    get:
+      tags: [Users]
+      summary: Lister les utilisateurs (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/sortUser'
+        - $ref: '#/components/parameters/order'
+      responses:
+        "200":
+          description: Liste des utilisateurs
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/User' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+
+  /users/{id}:
+    get:
+      tags: [Users]
+      summary: Obtenir un utilisateur (employé ou soi-même)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/userId'
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Users]
+      summary: Mettre à jour un utilisateur (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/userId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserAdminUpdate' }
+      responses:
+        "200":
+          description: Mis à jour
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+
+  /stations:
+    get:
+      tags: [Stations]
+      summary: Lister les gares (public)
+      parameters:
+        - $ref: '#/components/parameters/sortStation'
+        - $ref: '#/components/parameters/order'
+        - $ref: '#/components/parameters/limitOptional'
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Station' }
+    post:
+      tags: [Stations]
+      summary: Créer une gare (admin)
+      description: Pour upload d'image, utiliser `multipart/form-data`. Sinon `application/json`.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StationCreateJson' }
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/StationCreateForm' }
+      responses:
+        "201":
+          description: Créée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Station' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "409":
+          description: Conflit (nom déjà existant)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /stations/{id}:
+    get:
+      tags: [Stations]
+      summary: Détail d’une gare (public)
+      parameters:
+        - $ref: '#/components/parameters/stationId'
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Station' }
+        "404": { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Stations]
+      summary: Mettre à jour une gare (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/stationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StationUpdateJson' }
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/StationUpdateForm' }
+      responses:
+        "200":
+          description: Mis à jour
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Station' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409":
+          description: Conflit (nom déjà existant)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [Stations]
+      summary: Supprimer une gare (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/stationId'
+      responses:
+        "204": { description: Supprimée }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409":
+          description: La gare est référencée par un ou plusieurs trains (contrainte FK)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /trains:
+    get:
+      tags: [Trains]
+      summary: Lister les trains (public)
+      parameters:
+        - $ref: '#/components/parameters/sortTrain'
+        - $ref: '#/components/parameters/order'
+        - $ref: '#/components/parameters/limitOptional'
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Train' }
+    post:
+      tags: [Trains]
+      summary: Créer un train (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TrainCreate' }
+      responses:
+        "201":
+          description: Créé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrainCreated' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+
+  /trains/{id}:
+    get:
+      tags: [Trains]
+      summary: Détail d’un train (public)
+      parameters:
+        - $ref: '#/components/parameters/trainId'
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Train' }
+        "404": { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Trains]
+      summary: Mettre à jour un train (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/trainId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TrainUpdate' }
+      responses:
+        "200":
+          description: Mis à jour
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrainCreated' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Trains]
+      summary: Supprimer un train (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/trainId'
+      responses:
+        "204": { description: Supprimé }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+
+  /bookings:
+    post:
+      tags: [Bookings]
+      summary: Réserver un billet pour un train (user connecté)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingCreate' }
+      responses:
+        "201":
+          description: Réservation créée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+
+  /bookings/me:
+    get:
+      tags: [Bookings]
+      summary: Lister mes réservations (user connecté)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/BookingWithTrain' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+
+  /bookings/{code}:
+    get:
+      tags: [Bookings]
+      summary: Obtenir une réservation par code (employee)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/bookingCode'
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingWithUserTrain' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+
+  /bookings/{code}/validate:
+    post:
+      tags: [Bookings]
+      summary: Valider (composter) un billet (employee)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/bookingCode'
+      responses:
+        "200":
+          description: Validé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingValidated' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    order:
+      name: order
+      in: query
+      schema: { type: string, enum: [asc, desc], default: asc }
+    limit:
+      name: limit
+      in: query
+      required: true
+      schema: { type: integer, minimum: 1, example: 10 }
+    limitOptional:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, example: 10 }
+    sortStation:
+      name: sort
+      in: query
+      schema: { type: string, enum: [name, open_hour, close_hour], default: name }
+    sortTrain:
+      name: sort
+      in: query
+      schema:
+        type: string
+        enum: [date, start_station, end_station]
+        default: date
+    sortUser:
+      name: sort
+      in: query
+      schema:
+        type: string
+        enum: [createdAt, email, pseudo]
+        default: createdAt
+    userId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    stationId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    trainId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    bookingCode:
+      name: code
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    BadRequest:
+      description: Requête invalide (validation)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      description: Manque le token ou invalide
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: Accès refusé (rôle insuffisant)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Ressource non trouvée
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflict:
+      description: Conflit (unicité, etc.)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string, example: "ValidationError" }
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              path: { type: string }
+              message: { type: string }
+
+    # Auth / Users
+    RegisterRequest:
+      type: object
+      required: [email, pseudo, password]
+      properties:
+        email: { type: string, format: email }
+        pseudo: { type: string, minLength: 2 }
+        password: { type: string, minLength: 8 }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    AuthResponse:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        token: { type: string, description: "JWT" }
+    User:
+      type: object
+      properties:
+        id: { type: integer, example: 6 }
+        email: { type: string, format: email }
+        pseudo: { type: string }
+        role: { type: string, enum: [admin, employee, user] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    MeUpdate:
+      type: object
+      properties:
+        pseudo: { type: string, minLength: 2 }
+        password: { type: string, minLength: 8 }
+    UserAdminUpdate:
+      type: object
+      properties:
+        email: { type: string, format: email }
+        pseudo: { type: string, minLength: 2 }
+        role: { type: string, enum: [admin, employee, user] }
+
+    # Stations
+    Station:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        open_hour: { type: string, example: "06:00" }
+        close_hour: { type: string, example: "22:00" }
+        image: { type: string, nullable: true, example: "/uploads/abcdef.png" }
+    StationCreateJson:
+      type: object
+      required: [name, open_hour, close_hour]
+      properties:
+        name: { type: string, minLength: 1 }
+        open_hour: { type: string, pattern: "^\\d{2}:\\d{2}$" }
+        close_hour: { type: string, pattern: "^\\d{2}:\\d{2}$" }
+    StationCreateForm:
+      type: object
+      required: [name, open_hour, close_hour]
+      properties:
+        name: { type: string }
+        open_hour: { type: string, pattern: "^\\d{2}:\\d{2}$" }
+        close_hour: { type: string, pattern: "^\\d{2}:\\d{2}$" }
+        image:
+          type: string
+          format: binary
+          description: Image à redimensionner en 200x200 png
+    StationUpdateJson:
+      type: object
+      properties:
+        name: { type: string }
+        open_hour: { type: string, pattern: "^\\d{2}:\\d{2}$" }
+        close_hour: { type: string, pattern: "^\\d{2}:\\d{2}$" }
+        image: { type: string, description: "Chemin déjà stocké (optionnel)" }
+    StationUpdateForm:
+      type: object
+      properties:
+        name: { type: string }
+        open_hour: { type: string, pattern: "^\\d{2}:\\d{2}$" }
+        close_hour: { type: string, pattern: "^\\d{2}:\\d{2}$" }
+        image:
+          type: string
+          format: binary
+          description: Nouvelle image
+
+    # Trains
+    Train:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        time_of_departure: { type: string, format: date-time }
+        start_station:
+          type: object
+          properties:
+            id: { type: integer }
+            name: { type: string }
+        end_station:
+          type: object
+          properties:
+            id: { type: integer }
+            name: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    TrainCreate:
+      type: object
+      required: [name, time_of_departure, startStationId, endStationId]
+      properties:
+        name: { type: string, minLength: 1 }
+        time_of_departure: { type: string, format: date-time }
+        startStationId: { type: integer }
+        endStationId: { type: integer }
+    TrainUpdate:
+      type: object
+      properties:
+        name: { type: string }
+        time_of_departure: { type: string, format: date-time }
+        startStationId: { type: integer }
+        endStationId: { type: integer }
+    TrainCreated:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        time_of_departure: { type: string, format: date-time }
+        startStationId: { type: integer }
+        endStationId: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    # Bookings
+    BookingCreate:
+      type: object
+      required: [trainId]
+      properties:
+        trainId: { type: integer }
+    Booking:
+      type: object
+      properties:
+        id: { type: integer }
+        code: { type: string, format: uuid }
+        status: { type: string, enum: [valid, used] }
+        createdAt: { type: string, format: date-time }
+        train:
+          type: object
+          properties:
+            id: { type: integer }
+            name: { type: string }
+            time_of_departure: { type: string, format: date-time }
+    BookingWithTrain:
+      allOf:
+        - $ref: '#/components/schemas/Booking'
+        - type: object
+          properties:
+            validatedAt: { type: string, format: date-time, nullable: true }
+    BookingWithUserTrain:
+      type: object
+      properties:
+        id: { type: integer }
+        code: { type: string, format: uuid }
+        status: { type: string, enum: [valid, used] }
+        createdAt: { type: string, format: date-time }
+        validatedAt: { type: string, format: date-time, nullable: true }
+        user:
+          type: object
+          properties:
+            id: { type: integer }
+            email: { type: string }
+            pseudo: { type: string }
+        train:
+          type: object
+          properties:
+            id: { type: integer }
+            name: { type: string }
+            time_of_departure: { type: string, format: date-time }
+    BookingValidated:
+      type: object
+      properties:
+        id: { type: integer }
+        code: { type: string, format: uuid }
+        status: { type: string, enum: [used] }
+        validatedAt: { type: string, format: date-time }

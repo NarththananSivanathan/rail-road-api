@@ -1,0 +1,55 @@
+services:
+  db:
+    image: mysql:8.4
+    # ⬅️ commande supprimée
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: railroad
+      MYSQL_USER: app
+      MYSQL_PASSWORD: app
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "app", "-papp"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    profiles: ["dev","prod"]
+
+  api:
+    build:
+      context: .
+      target: dev
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file: .env
+    environment:
+      - NODE_ENV=development
+      - CHOKIDAR_USEPOLLING=1
+      - CHOKIDAR_INTERVAL=300
+    volumes:
+      - .:/usr/src/app
+      - /usr/src/app/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: ["dev"]
+
+  api-prod:
+    build:
+      context: .
+      target: prod
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file: .env
+    environment:
+      - NODE_ENV=production
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: ["prod"]
+
+volumes:
+  db_data:
